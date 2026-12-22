@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No network access at all: nothing typed here can leave the page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Verify your draw · Maineiac Mysticbot</title>
+<style>
+  :root { color-scheme: dark; --ink:#0a0e14; --shadow:#131922; --line:#4a5660; --bone:#e8dcc4;
+          --dim:#aab0ab; --brass:#c9a961; --ember:#e58a6b; --moss:#9dbba8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ink); color: var(--bone);
+         font: 18px/1.55 "EB Garamond", Garamond, Georgia, serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 48px 20px 80px; }
+  h1, h2 { font-family: "Cormorant Garamond", Garamond, Georgia, serif; font-weight: 600; line-height: 1.15; }
+  h1 { font-size: clamp(34px, 7vw, 48px); margin: 8px 0 12px; }
+  h2 { font-size: 28px; margin: 0 0 8px; }
+  p { margin: 0 0 14px; }
+  .brand { color: var(--brass); margin: 0; }
+  form { margin-top: 32px; display: grid; gap: 22px; }
+  label { display: block; font-weight: 600; }
+  .hint { display: block; color: var(--dim); font-size: 16px; margin-bottom: 6px; }
+  input, textarea { width: 100%; padding: 11px 12px; background: var(--shadow); color: var(--bone);
+         border: 1px solid var(--line); border-radius: 2px;
+         font: 15px/1.5 "JetBrains Mono", Consolas, Menlo, monospace; }
+  textarea { resize: vertical; display: block; overflow-wrap: anywhere; }
+  .row { display: grid; grid-template-columns: 1fr 130px; gap: 16px; align-items: end; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  button { font: 600 18px/1 "EB Garamond", Garamond, Georgia, serif; padding: 15px 24px; cursor: pointer;
+         border: 1px solid var(--brass); border-radius: 2px; background: var(--brass); color: var(--ink); }
+  button.quiet { background: none; color: var(--bone); border-color: var(--line); }
+  button:hover { filter: brightness(1.12); }
+  :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  #result:not(:empty) { margin-top: 36px; padding: 24px; background: var(--shadow); border: 1px solid var(--line); }
+  #result.good { border-color: var(--moss); } #result.good h2 { color: var(--moss); }
+  #result.bad { border-color: var(--ember); } #result.bad h2 { color: var(--ember); }
+  #result > :last-child { margin-bottom: 0; }
+  ol { padding-left: 1.6em; margin: 0 0 16px; font-size: 21px; }
+  .rev { color: var(--brass); font-style: italic; }
+  details { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 18px; }
+  summary { cursor: pointer; font-weight: 600; margin-bottom: 12px; }
+  @media (max-width: 480px) { .row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Maineiac Mysticbot</p>
+  <h1>Verify your draw</h1>
+  <p>We sealed the deck, then you cut it. Check here that the seal was never broken and that your cut dealt the cards you were shown.</p>
+
+  <form id="form" novalidate>
+    <div>
+      <label for="commitment">Seal</label>
+      <span class="hint" id="h1">Copy this from the message you got <em>before</em> you cut the deck, not from the reveal.</span>
+      <textarea id="commitment" rows="2" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="h1"></textarea>
+    </div>
+    <div class="row">
+      <div>
+        <label for="session">Session</label>
+        <input id="session" placeholder="sess-…" spellcheck="false" autocapitalize="off" autocomplete="off">
+      </div>
+      <div>
+        <label for="spread">Cards drawn</label>
+        <input id="spread" inputmode="numeric" value="3" autocomplete="off">
+      </div>
+    </div>
+    <div>
+      <label for="cut">Your cut</label>
+      <span class="hint" id="h2">Exactly what you sent, including capitals and spaces.</span>
+      <textarea id="cut" rows="2" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="h2"></textarea>
+    </div>
+    <div>
+      <label for="seed">Revealed seed</label>
+      <span class="hint" id="h3">Sent to you after your reading.</span>
+      <textarea id="seed" rows="2" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="h3"></textarea>
+    </div>
+    <div class="actions">
+      <button type="submit">Verify</button>
+      <button type="button" class="quiet" id="example">Fill in an example</button>
+    </div>
+  </form>
+
+  <section id="result" aria-live="polite"></section>
+
+  <details>
+    <summary>How this works</summary>
+    <p>The seal is a SHA-256 fingerprint of a secret seed, your session and the number of cards. Changing any of them changes the seal, so the bot couldn't swap the seed after sending it to you.</p>
+    <p>The cards come from that seed combined with your cut. You cut after the seal was sent, so the bot couldn't aim for particular cards unless it could guess your cut. You hadn't seen the seed, so you couldn't choose them either.</p>
+    <p>This page can't tell when the messages were sent. Check in your chat that the seal arrived before your cut.</p>
+    <p>Everything runs in your browser and nothing is sent anywhere. You can save this page and use it offline.</p>
+  </details>
+</main>
+
+<script>
+"use strict";
+// Mirrors fair_draw_v2.py. Do not change without bumping the deck version.
+const VERSION = "mystic-deck-v2";
+const MAJOR = ["The Fool", "The Magician", "The High Priestess", "The Empress", "The Emperor",
+  "The Hierophant", "The Lovers", "The Chariot", "Strength", "The Hermit", "Wheel of Fortune",
+  "Justice", "The Hanged Man", "Death", "Temperance", "The Devil", "The Tower", "The Star",
+  "The Moon", "The Sun", "Judgement", "The World"];
+const RANKS = ["Ace", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+  "Page", "Knight", "Queen", "King"];
+const DECK = MAJOR.concat(["Wands", "Cups", "Swords", "Pentacles"].flatMap(s => RANKS.map(r => `${r} of ${s}`)));
+
+const bytes = text => new TextEncoder().encode(text);
+const toHex = buf => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
+
+async function commitmentFor(seed, session, spread) {
+  return toHex(await crypto.subtle.digest("SHA-256",
+    bytes(`mystic-commit\n${VERSION}\n${session}\n${spread}\n${seed}`)));
+}
+
+async function draw(seed, session, spread, cut) {
+  const raw = Uint8Array.from(seed.match(/../g), h => parseInt(h, 16));
+  const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const context = `mystic-draw\n${VERSION}\n${session}\n${spread}\n${toHex(bytes(cut))}`;
+  let block = 0, words = [];
+  async function below(m) {
+    const limit = 2 ** 32 - 2 ** 32 % m;
+    for (;;) {
+      if (!words.length) {
+        const view = new DataView(await crypto.subtle.sign("HMAC", key, bytes(`${context}\n${block++}`)));
+        for (let i = 0; i < 32; i += 4) words.push(view.getUint32(i));
+      }
+      const x = words.shift();
+      if (x < limit) return x % m;
+    }
+  }
+  const deck = [...DECK];
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = await below(i + 1);
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  const cards = [];
+  for (const name of deck.slice(0, spread)) cards.push({ name, reversed: await below(10) < 3 });
+  return cards;
+}
+
+const $ = id => document.getElementById(id);
+const FIELDS = ["commitment", "session", "spread", "cut", "seed"];
+let run = 0;
+
+function show(kind, title, ...parts) {
+  const h = document.createElement("h2");
+  h.textContent = title;
+  $("result").className = kind;
+  $("result").replaceChildren(h, ...parts.map(p => {
+    if (typeof p !== "string") return p;
+    const el = document.createElement("p");
+    el.textContent = p;
+    return el;
+  }));
+  $("result").scrollIntoView({ block: "nearest" });
+}
+
+function clearResult() {
+  run++;
+  $("result").className = "";
+  $("result").replaceChildren();
+}
+
+function problem(v) {
+  if (!/^[0-9a-f]{64}$/.test(v.commitment)) return ["commitment", "The seal should be 64 characters, using only 0-9 and a-f."];
+  if (!/^sess-[0-9a-f]{12}$/.test(v.session)) return ["session", "The session should be sess- followed by 12 characters, using only 0-9 and a-f."];
+  if (!/^[1-9]\d?$/.test(v.spread) || +v.spread > 78) return ["spread", "Cards drawn should be a number from 1 to 78."];
+  if ([...v.cut].length < 8) return ["cut", "Your cut should be at least 8 characters."];
+  if (!/^[0-9a-f]{64}$/.test(v.seed)) return ["seed", "The seed should be 64 characters, using only 0-9 and a-f."];
+}
+
+$("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  clearResult();
+  const mine = run;
+  const v = {
+    commitment: $("commitment").value.trim().toLowerCase(),
+    session: $("session").value.trim(),
+    spread: $("spread").value.trim(),
+    cut: $("cut").value,   // exact text: never trimmed
+    seed: $("seed").value.trim().toLowerCase(),
+  };
+  const bad = problem(v);
+  if (bad) {
+    show("bad", "Check what you pasted", bad[1]);
+    $(bad[0]).focus();
+    return;
+  }
+  if (!globalThis.crypto?.subtle) {
+    show("bad", "This page can't run the check", "Open it over https, or in an up-to-date browser.");
+    return;
+  }
+  const sealOk = await commitmentFor(v.seed, v.session, +v.spread) === v.commitment;
+  const cards = sealOk ? await draw(v.seed, v.session, +v.spread, v.cut) : [];
+  if (mine !== run) return;   // a field changed while we were working
+  if (!sealOk) {
+    show("bad", "The seal doesn't match",
+      "This seed, session and number of cards don't produce that seal.",
+      "First check that all four were copied in full. If they were, don't trust this draw.");
+    return;
+  }
+  const list = document.createElement("ol");
+  for (const card of cards) {
+    const li = document.createElement("li");
+    li.textContent = card.name;
+    if (card.reversed) {
+      const r = document.createElement("span");
+      r.className = "rev";
+      r.textContent = " reversed";
+      li.append(r);
+    }
+    list.append(li);
+  }
+  show("good", "The seal matches", "Your cut dealt these cards:", list,
+    "Now compare them with your reading. The names, order and reversals should all be the same.",
+    "If they differ, check that your cut is exactly what you sent. If it is, don't trust this draw.");
+});
+
+$("form").addEventListener("input", clearResult);
+
+$("example").addEventListener("click", () => {
+  clearResult();
+  const example = {
+    commitment: "9e12a78e234d04eb48a42abc7ec130e31d293bd97f7a7fc8c4f366ef5a33cf03",
+    session: "sess-0123456789ab", spread: "3", cut: "lobster moon 42",
+    seed: "0123456789abcdef".repeat(4),
+  };
+  for (const f of FIELDS) $(f).value = example[f];
+});
+
+// Reveal links can prefill verify.html#session=…&spread=…&cut=…&seed=…
+// The seal is deliberately ignored: it must come from the user's own earlier message.
+const link = new URLSearchParams(location.hash.slice(1));
+for (const f of FIELDS) if (f !== "commitment" && link.has(f)) $(f).value = link.get(f);
+</script>
+</body>
+</html>
