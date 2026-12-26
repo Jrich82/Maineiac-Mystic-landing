@@ -126,6 +126,7 @@
   .tag { display: block; margin-top: 8px; font: italic 15px/1.2 var(--body); color: var(--dim); text-align: center; min-height: 1.2em; }
   .tag.rev { color: var(--gold); }
   .tag .pos { color: var(--line); font-style: normal; margin-right: 4px; }
+  .spread li .tag { opacity: 0; transition: opacity .4s .5s; } .spread li.shown .tag { opacity: 1; }
 
   details { margin-top: 36px; border-top: 1px solid #c9a96133; padding-top: 18px; }
   summary { cursor: pointer; font-family: var(--serif); font-weight: 600; font-size: 21px; color: var(--gold); margin-bottom: 10px; }
