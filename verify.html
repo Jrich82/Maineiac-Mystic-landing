@@ -104,7 +104,7 @@
 
   /* the spread */
   .spread { list-style: none; padding: 0; margin: 18px auto 20px; display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
-  .spread li { flex: 0 1 150px; min-width: 86px; perspective: 900px; }
+  .spread li { flex: 0 1 calc((100% - 32px) / 3); max-width: 150px; min-width: 86px; perspective: 900px; }
   .card { position: relative; aspect-ratio: 5 / 8.4; transform-style: preserve-3d; transition: transform .8s cubic-bezier(.3,.7,.2,1); }
   .spread li.shown .card { transform: rotateY(180deg); }
   .face, .back { position: absolute; inset: 0; border-radius: 10px; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
@@ -137,7 +137,7 @@
     .row { grid-template-columns: minmax(0, 1fr); }
     .rite { gap: 6px; } .rite li { padding: 10px 4px; } .rite span { font-size: 13px; }
     .altar { padding: 22px 15px; }
-    .spread { gap: 10px; }
+    .spread { gap: 10px; } .spread li { flex-basis: calc((100% - 20px) / 3); }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
